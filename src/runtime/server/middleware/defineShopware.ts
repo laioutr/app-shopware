@@ -9,7 +9,8 @@ import type { CustomFieldsConfig } from '../types/customFields';
 import type { ShopwareSettings } from '../types/settings';
 import type { defineOrchestrMock, OrchestrAudience } from '@laioutr-core/orchestr/types';
 import { shopwareAdminClientFactory } from '../client/shopwareAdminClientFactory';
-import { getShopwareContext } from '../context/getShopwareContext';
+import { audienceOf, keepSessionOutOfCaches } from '../context/audience';
+import { buildShopwareContext } from '../context/getShopwareContext';
 import { withCustomFieldIncludes } from '../shopware-helper/customFields';
 import { isAdminConfigured } from '../shopware-helper/shopwareContext';
 import { defaultShopwareSettings } from '../shopware-helper/shopwareSettings';
@@ -47,11 +48,15 @@ export const defineShopware = (defineOrchestr as typeof defineOrchestrMock)
     label: 'Shopware',
   })
   .extendRequest(async (args): Promise<{ context: ShopwareOrchestrContext }> => {
-    const shopware = await getShopwareContext(args.event, args.clientEnv);
+    const audience = audienceOf(args.audience);
+    const shopware = await buildShopwareContext(args.event, args.clientEnv, audience);
     const [shopwareVersion, categoryRoots] = await Promise.all([
       getCachedShopwareVersion(shopware.storefrontClient),
       getCachedCategoryRoots(),
     ]);
+    // After the two reads above: the shop version and the category roots do not depend on the
+    // session, so a request in a session stores them too.
+    keepSessionOutOfCaches(args.event, shopware);
     const nitro = useNitroApp();
 
     const settings = { settings: defaultShopwareSettings() };
@@ -71,8 +76,7 @@ export const defineShopware = (defineOrchestr as typeof defineOrchestrMock)
         // Without an Admin API integration the client's calls fail with Shopware's auth error,
         // which is what the media library reports on such a shop.
         adminClient: shopware.adminClient ?? shopwareAdminClientFactory(),
-        // Only the exact value opens visitor data: a caller that names no audience gets the shared answer.
-        audience: args.audience === 'visitor' ? 'visitor' : 'shared',
+        audience,
         shopwareVersion,
         categoryRoots,
         settings: settings.settings,
