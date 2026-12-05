@@ -84,20 +84,27 @@ describe('a slug Shopware does not know', () => {
 });
 
 describe('the current cart', () => {
+  const asVisitor = { ...context, audience: 'visitor' };
+  const run = (requestContext: unknown) =>
+    (cartGetCurrent as unknown as Run)({ context: requestContext, passthrough: passthroughOf(), notFound: () => NOT_FOUND });
+
   it('answers notFound() for a cart without a token', async () => {
     vi.mocked(getCart).mockResolvedValue({} as never);
 
-    await expect((cartGetCurrent as unknown as Run)({ context, passthrough: passthroughOf(), notFound: () => NOT_FOUND })).resolves.toBe(
-      NOT_FOUND
-    );
+    await expect(run(asVisitor)).resolves.toBe(NOT_FOUND);
   });
 
   it('answers the token as the id', async () => {
     vi.mocked(getCart).mockResolvedValue({ token: 'cart-token' } as never);
 
-    await expect((cartGetCurrent as unknown as Run)({ context, passthrough: passthroughOf(), notFound: () => NOT_FOUND })).resolves.toEqual(
-      { id: 'cart-token' }
-    );
+    await expect(run(asVisitor)).resolves.toEqual({ id: 'cart-token' });
+  });
+
+  it('answers notFound() for a shared audience, and does not ask the shop for a cart', async () => {
+    vi.mocked(getCart).mockResolvedValue({ token: 'cart-token' } as never);
+
+    await expect(run({ ...context, audience: 'shared' })).resolves.toBe(NOT_FOUND);
+    expect(getCart).not.toHaveBeenCalled();
   });
 });
 
