@@ -29,9 +29,9 @@ vi.mock('../shopware-helper/system/getCategoryRoots', () => ({
   getCachedCategoryRoots: async () => ({ navigation: 'main-root', footer: 'footer-root' }),
 }));
 
-const contextOf = async () => {
+const contextOf = async (request: Record<string, unknown> = {}) => {
   const { run } = defineShopware as unknown as { run: (args: unknown) => Promise<{ context: ShopwareOrchestrContext }> };
-  return (await run({ event: {}, clientEnv: {} })).context;
+  return (await run({ event: {}, clientEnv: {}, ...request })).context;
 };
 
 beforeEach(() => {
@@ -72,5 +72,15 @@ describe('categoryRoots', () => {
     const { categoryRoots } = await contextOf();
 
     expect(categoryRoots).toEqual({ navigation: 'main-root', footer: 'footer-root' });
+  });
+});
+
+describe('audience', () => {
+  it('gives a handler the visitor audience of the request', async () => {
+    expect((await contextOf({ audience: 'visitor' })).audience).toBe('visitor');
+  });
+
+  it.each([['shared'], [undefined], ['Visitor']])('treats %j as shared', async (audience) => {
+    expect((await contextOf({ audience })).audience).toBe('shared');
   });
 });
