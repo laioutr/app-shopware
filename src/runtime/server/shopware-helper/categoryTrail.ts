@@ -1,5 +1,5 @@
 import type { ShopwareCategory } from '../types/shopware';
-import type { CategoryRoots } from './system/getCategoryRoots';
+import type { CategoryRoots } from './system/getSalesChannel';
 
 /**
  * The ids a category's breadcrumb shows, top-down and ending with the category itself. Matches the

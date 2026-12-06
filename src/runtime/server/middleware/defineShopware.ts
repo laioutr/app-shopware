@@ -1,19 +1,21 @@
-import { defineOrchestr, useNitroApp, useRuntimeConfig } from '#imports';
+import { defineOrchestr, setRequestUncacheable, useNitroApp, useRuntimeConfig } from '#imports';
 import type { ShopwareAdminClient } from '../client/shopwareAdminClientFactory';
 import type { ShopwareContext } from '../context/getShopwareContext';
 import type { DimensionUnit } from '../shopware-helper/dimensionsMapper';
 import type { ShopwareVersion } from '../shopware-helper/shopwareVersion';
-import type { CategoryRoots } from '../shopware-helper/system/getCategoryRoots';
+import type { CategoryRoots } from '../shopware-helper/system/getSalesChannel';
 import type { ResolveCriteria } from '../types/criteria';
 import type { CustomFieldsConfig } from '../types/customFields';
 import type { ShopwareSettings } from '../types/settings';
-import type { defineOrchestrMock } from '@laioutr-core/orchestr/types';
+import type { defineOrchestrMock, OrchestrAudience } from '@laioutr-core/orchestr/types';
 import { shopwareAdminClientFactory } from '../client/shopwareAdminClientFactory';
-import { getShopwareContext } from '../context/getShopwareContext';
+import { audienceOf, keepSessionOutOfCaches } from '../context/audience';
+import { buildShopwareContext } from '../context/getShopwareContext';
+import { taxStateKeyParts, taxStateOfSession } from '../context/priceContext';
 import { withCustomFieldIncludes } from '../shopware-helper/customFields';
 import { isAdminConfigured } from '../shopware-helper/shopwareContext';
 import { defaultShopwareSettings } from '../shopware-helper/shopwareSettings';
-import { getCachedCategoryRoots } from '../shopware-helper/system/getCategoryRoots';
+import { getCachedSalesChannel } from '../shopware-helper/system/getSalesChannel';
 import { getCachedShopwareVersion } from '../shopware-helper/system/getShopwareVersion';
 
 /**
@@ -22,6 +24,11 @@ import { getCachedShopwareVersion } from '../shopware-helper/system/getShopwareV
  */
 export type ShopwareOrchestrContext = Omit<ShopwareContext, 'adminClient'> & {
   adminClient: ShopwareAdminClient;
+  /**
+   * Who the answer reaches. `shared`: a cache that serves other visitors can store it, so a handler gives
+   * nothing that belongs to one visitor.
+   */
+  audience: OrchestrAudience;
   /** The connected shop's release; `undefined` when it cannot be read, which the app treats as current. */
   shopwareVersion: ShopwareVersion | undefined;
   /** The roots of the sales channel's category trees; `undefined` when they cannot be read. */
@@ -41,12 +48,20 @@ export const defineShopware = (defineOrchestr as typeof defineOrchestrMock)
     logoUrl: '/app-shopware/shopware-logo.svg',
     label: 'Shopware',
   })
-  .extendRequest(async (args): Promise<{ context: ShopwareOrchestrContext }> => {
-    const shopware = await getShopwareContext(args.event, args.clientEnv);
-    const [shopwareVersion, categoryRoots] = await Promise.all([
+  .extendRequest(async (args): Promise<{ context: ShopwareOrchestrContext; appCacheKeyParts: string[] }> => {
+    const audience = audienceOf(args.audience);
+    const shopware = await buildShopwareContext(args.event, args.clientEnv, audience);
+    const [shopwareVersion, salesChannel, sessionTaxState] = await Promise.all([
       getCachedShopwareVersion(shopware.storefrontClient),
-      getCachedCategoryRoots(),
+      getCachedSalesChannel({ mayRefresh: !shopware.contextToken }),
+      shopware.contextToken ? taxStateOfSession(shopware.contextToken) : undefined,
     ]);
+    // After the reads above: the shop version and the sales channel do not depend on the session,
+    // so a request in a session stores them too.
+    keepSessionOutOfCaches(args.event, shopware);
+    const taxState = shopware.contextToken ? sessionTaxState : salesChannel?.taxState;
+    // With no known tax state, an answer could be stored under the key of another state.
+    if (taxState === undefined) setRequestUncacheable(args.event);
     const nitro = useNitroApp();
 
     const settings = { settings: defaultShopwareSettings() };
@@ -66,13 +81,15 @@ export const defineShopware = (defineOrchestr as typeof defineOrchestrMock)
         // Without an Admin API integration the client's calls fail with Shopware's auth error,
         // which is what the media library reports on such a shop.
         adminClient: shopware.adminClient ?? shopwareAdminClientFactory(),
+        audience,
         shopwareVersion,
-        categoryRoots,
+        categoryRoots: salesChannel?.categoryRoots,
         settings: settings.settings,
         resolveCriteria,
         customFields,
         dimensionUnit: dimensionUnit === 'cm' ? 'cm' : 'mm',
       },
+      appCacheKeyParts: taxStateKeyParts(taxState, { inSession: Boolean(shopware.contextToken) }),
     };
   });
 

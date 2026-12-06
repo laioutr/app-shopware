@@ -376,6 +376,67 @@ export default defineNitroPlugin((nitro) => {
 });
 ```
 
+### Shared pages and caches
+
+The context token decides what the shop answers: the cart, the customer, and each price that a
+customer group or a Rule Builder rule sets. The app keeps those answers away from other visitors in
+two places:
+
+- **A page that a shared cache stores** (ISR, an edge cache) is built with no context token. The shop
+  answers as for a guest with no session, and `shopware:context-token:resolve` is not called. Orchestr
+  treats each request that does not name the `visitor` audience in this way. The Laioutr client names
+  it for each call from the browser; a client of your own sends `x-orchestr-audience: visitor`.
+- **A request that arrives with a context token** writes nothing to the Orchestr caches. Those caches
+  key by entity, market, language and currency, never by visitor. This applies to the handlers of
+  each app in that request, not only to the handlers of this app.
+
+Such a request still reads the caches. The app adds the tax state of the request (`gross`, `net` or
+`tax-free`) to the cache keys of its handlers, so a request reads the entries that were stored for its
+tax state. `gross` adds nothing to a key, so a shop with gross prices keeps its entries. In such a shop
+no request fills the entries for net prices, and each request of a customer with net prices reads the
+shop.
+
+The tax state comes from two places:
+
+- **With no session**, from the sales channel. The app keeps it for 15 minutes for each shop, and then
+  reads it again behind a request with no session.
+- **In a session**, from `GET /store-api/context`. Only the first request of a session on a server
+  instance waits for that read, for 1.5 seconds at most. After that the last known state answers at
+  once, and the app reads a state older than one minute again behind the request. A login and a
+  logout each start a new session.
+
+A change of the tax state shows late. Inside one session, such as with a new default shipping address,
+the app uses the old state until its next read is complete. After a change of the default customer
+group or country of the sales channel, requests with no session store prices under the old state for
+up to 15 minutes.
+
+When the shop does not answer within 1.5 seconds, a session keeps its last known state. A session that
+the server instance does not know yet reads no cache, so it shows no price of another tax state, and
+its requests wait for the shop. A request with no session, in a shop whose tax state the app could not
+read, keeps the cache keys with no tax state and stores nothing.
+
+Two limits remain:
+
+- A customer whose price comes from a Rule Builder rule or an advanced price can see the price of the
+  sales channel in a listing or on a product page, when a request with the same tax state filled the
+  cache. The cart always shows their price.
+- In a shop whose sales channel shows net or tax-free prices, the entries from before this version have
+  keys with no tax state. A session with gross prices can read them until they end.
+
+A visitor has a context token from their first cart write or login until the cookie ends, after one
+year. From then on their requests fill no cache: the shared pages and the visitors with no token do.
+
+Keep the Orchestr endpoints out of each route rule that caches (`isr`, `swr`, `cache`, or a
+`cache-control` header that a shared cache can store). Orchestr treats each request under such a rule
+as shared. A cart or login action then runs with no session.
+
+```ts
+routeRules: {
+  '/**': { isr: 3600 },
+  '/api/orchestr/**': { cache: false, swr: false, isr: false },
+}
+```
+
 ## Wishlist
 
 The app maps Shopware's customer wishlist onto the canonical product-list tokens:
@@ -460,7 +521,7 @@ import type { ShopwareAdminClient, ShopwareContext, ShopwareOrchestrContext, Sto
 | Export | Purpose |
 | --- | --- |
 | `defineShopware` | Pre-configured Orchestr builder with Shopware metadata and the request's Shopware context on `context`: everything `getShopwareContext` returns, plus the resolved `settings` and `resolveCriteria`. Chain `.queryHandler()`, `.componentResolver()`, etc. directly on it. |
-| `getShopwareContext(event, clientEnv)` | The same context outside an Orchestr handler: the store-API client, the Admin API client (absent without an integration), the store-API `endpoint`, the visitor's `contextToken`, the resolved `languageId`, `currencyId` and ISO `currency`, and `storeApiHeaders()` for routes the typed client does not know. |
+| `getShopwareContext(event, clientEnv, { audience })` | The same context outside an Orchestr handler: the store-API client, the Admin API client (absent without an integration), the store-API `endpoint`, the visitor's `contextToken`, the resolved `languageId`, `currencyId` and ISO `currency`, and `storeApiHeaders()` for routes the typed client does not know. With `audience: 'shared'` it reads no token. With no `audience` it follows the request: no session when a cache stores the response, the visitor's session for each other request. In a session it stops the Orchestr cache writes of the request. |
 | `persistContextToken(event, token)` | Stores a token a store-API write returned and fires `shopware:context-token:changed`. Call it from an action — a read handler's response is already streaming and cannot set the cookie. |
 | `clearContextToken(event)` | Drops the token, so the next read starts a guest context. |
 
@@ -484,7 +545,10 @@ export default defineShopware.componentResolver({
 ```
 
 The token is read exactly as this app reads it: `shopware:context-token:resolve` first, the cookie
-second.
+second. A handler built with `defineShopware` gets the right context for the audience of its request.
+A handler that calls `getShopwareContext` itself passes `args.audience`, so a page that a shared
+cache stores gets no answer of one visitor's session. Do not read the token cookie in a handler of
+your own: such a read knows nothing about the audience.
 
 ## Development
 
