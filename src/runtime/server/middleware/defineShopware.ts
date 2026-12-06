@@ -1,9 +1,9 @@
-import { defineOrchestr, useNitroApp, useRuntimeConfig } from '#imports';
+import { defineOrchestr, setRequestUncacheable, useNitroApp, useRuntimeConfig } from '#imports';
 import type { ShopwareAdminClient } from '../client/shopwareAdminClientFactory';
 import type { ShopwareContext } from '../context/getShopwareContext';
 import type { DimensionUnit } from '../shopware-helper/dimensionsMapper';
 import type { ShopwareVersion } from '../shopware-helper/shopwareVersion';
-import type { CategoryRoots } from '../shopware-helper/system/getCategoryRoots';
+import type { CategoryRoots } from '../shopware-helper/system/getSalesChannel';
 import type { ResolveCriteria } from '../types/criteria';
 import type { CustomFieldsConfig } from '../types/customFields';
 import type { ShopwareSettings } from '../types/settings';
@@ -11,10 +11,11 @@ import type { defineOrchestrMock, OrchestrAudience } from '@laioutr-core/orchest
 import { shopwareAdminClientFactory } from '../client/shopwareAdminClientFactory';
 import { audienceOf, keepSessionOutOfCaches } from '../context/audience';
 import { buildShopwareContext } from '../context/getShopwareContext';
+import { taxStateKeyParts, taxStateOfSession } from '../context/priceContext';
 import { withCustomFieldIncludes } from '../shopware-helper/customFields';
 import { isAdminConfigured } from '../shopware-helper/shopwareContext';
 import { defaultShopwareSettings } from '../shopware-helper/shopwareSettings';
-import { getCachedCategoryRoots } from '../shopware-helper/system/getCategoryRoots';
+import { getCachedSalesChannel } from '../shopware-helper/system/getSalesChannel';
 import { getCachedShopwareVersion } from '../shopware-helper/system/getShopwareVersion';
 
 /**
@@ -47,16 +48,20 @@ export const defineShopware = (defineOrchestr as typeof defineOrchestrMock)
     logoUrl: '/app-shopware/shopware-logo.svg',
     label: 'Shopware',
   })
-  .extendRequest(async (args): Promise<{ context: ShopwareOrchestrContext }> => {
+  .extendRequest(async (args): Promise<{ context: ShopwareOrchestrContext; appCacheKeyParts: string[] }> => {
     const audience = audienceOf(args.audience);
     const shopware = await buildShopwareContext(args.event, args.clientEnv, audience);
-    const [shopwareVersion, categoryRoots] = await Promise.all([
+    const [shopwareVersion, salesChannel, sessionTaxState] = await Promise.all([
       getCachedShopwareVersion(shopware.storefrontClient),
-      getCachedCategoryRoots(),
+      getCachedSalesChannel({ mayRefresh: !shopware.contextToken }),
+      shopware.contextToken ? taxStateOfSession(shopware.contextToken) : undefined,
     ]);
-    // After the two reads above: the shop version and the category roots do not depend on the
-    // session, so a request in a session stores them too.
+    // After the reads above: the shop version and the sales channel do not depend on the session,
+    // so a request in a session stores them too.
     keepSessionOutOfCaches(args.event, shopware);
+    const taxState = shopware.contextToken ? sessionTaxState : salesChannel?.taxState;
+    // With no known tax state, an answer could be stored under the key of another state.
+    if (taxState === undefined) setRequestUncacheable(args.event);
     const nitro = useNitroApp();
 
     const settings = { settings: defaultShopwareSettings() };
@@ -78,12 +83,13 @@ export const defineShopware = (defineOrchestr as typeof defineOrchestrMock)
         adminClient: shopware.adminClient ?? shopwareAdminClientFactory(),
         audience,
         shopwareVersion,
-        categoryRoots,
+        categoryRoots: salesChannel?.categoryRoots,
         settings: settings.settings,
         resolveCriteria,
         customFields,
         dimensionUnit: dimensionUnit === 'cm' ? 'cm' : 'mm',
       },
+      appCacheKeyParts: taxStateKeyParts(taxState, { inSession: Boolean(shopware.contextToken) }),
     };
   });
 

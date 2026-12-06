@@ -390,8 +390,38 @@ two places:
   key by entity, market, language and currency, never by visitor. This applies to the handlers of
   each app in that request, not only to the handlers of this app.
 
-Such a request still reads the caches. A customer with prices of their own can therefore see the
-price of the sales channel in a listing or on a product page. The cart always shows their price.
+Such a request still reads the caches. The app adds the tax state of the request (`gross`, `net` or
+`tax-free`) to the cache keys of its handlers, so a request reads the entries that were stored for its
+tax state. `gross` adds nothing to a key, so a shop with gross prices keeps its entries. In such a shop
+no request fills the entries for net prices, and each request of a customer with net prices reads the
+shop.
+
+The tax state comes from two places:
+
+- **With no session**, from the sales channel. The app keeps it for 15 minutes for each shop, and then
+  reads it again behind a request with no session.
+- **In a session**, from `GET /store-api/context`. Only the first request of a session on a server
+  instance waits for that read, for 1.5 seconds at most. After that the last known state answers at
+  once, and the app reads a state older than one minute again behind the request. A login and a
+  logout each start a new session.
+
+A change of the tax state shows late. Inside one session, such as with a new default shipping address,
+the app uses the old state until its next read is complete. After a change of the default customer
+group or country of the sales channel, requests with no session store prices under the old state for
+up to 15 minutes.
+
+When the shop does not answer within 1.5 seconds, a session keeps its last known state. A session that
+the server instance does not know yet reads no cache, so it shows no price of another tax state, and
+its requests wait for the shop. A request with no session, in a shop whose tax state the app could not
+read, keeps the cache keys with no tax state and stores nothing.
+
+Two limits remain:
+
+- A customer whose price comes from a Rule Builder rule or an advanced price can see the price of the
+  sales channel in a listing or on a product page, when a request with the same tax state filled the
+  cache. The cart always shows their price.
+- In a shop whose sales channel shows net or tax-free prices, the entries from before this version have
+  keys with no tax state. A session with gross prices can read them until they end.
 
 A visitor has a context token from their first cart write or login until the cookie ends, after one
 year. From then on their requests fill no cache: the shared pages and the visitors with no token do.

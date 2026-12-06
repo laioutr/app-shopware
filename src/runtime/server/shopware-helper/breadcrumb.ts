@@ -4,7 +4,7 @@ import { createFallbackSlug, entitySlug, getEntitySeoSlug } from './mappers/slug
 import { shopwareErrorStatus } from './shopwareErrors';
 import { hasBreadcrumbRoute, type ShopwareVersion } from './shopwareVersion';
 import { swTranslated, swTranslatedRaw } from './swTranslated';
-import type { CategoryRoots } from './system/getCategoryRoots';
+import type { CategoryRoots } from './system/getSalesChannel';
 import type { ShopwareCategory, StorefrontClient } from '../types/shopware';
 import type { Schemas } from '../types/storeApiTypes';
 
