@@ -23,7 +23,6 @@ const laioutrrcShopware = laioutrrc?.apps.find((app) => app.name === '@laioutr/a
 export default defineNuxtConfig({
   modules: [
     srcModule,
-    '@pinia/nuxt', // Added to show in devtools
     '@laioutr-core/frontend-core',
     '@laioutr-core/orchestr',
     '@laioutr-core/devtools',
