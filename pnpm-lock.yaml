@@ -69,15 +69,6 @@ importers:
       '@nuxt/schema':
         specifier: 3.16.2
         version: 3.16.2
-      '@pinia/colada':
-        specifier: 0.17.1
-        version: 0.17.1(pinia@3.0.2(typescript@5.9.2)(vue@3.5.41(typescript@5.9.2)))
-      '@pinia/colada-nuxt':
-        specifier: 0.2.1
-        version: 0.2.1(@pinia/colada@0.17.1(pinia@3.0.2(typescript@5.9.2)(vue@3.5.41(typescript@5.9.2))))(magicast@0.5.4)
-      '@pinia/nuxt':
-        specifier: 0.11.0
-        version: 0.11.0(magicast@0.5.4)(pinia@3.0.2(typescript@5.9.2)(vue@3.5.41(typescript@5.9.2)))
       '@types/node':
         specifier: latest
         version: 26.1.2
@@ -96,9 +87,6 @@ importers:
       nuxt:
         specifier: 3.16.2
         version: 3.16.2(@types/node@26.1.2)(cac@6.7.14)(db0@0.3.4)(eslint@9.39.5(jiti@2.7.0))(ioredis@5.11.1)(magicast@0.5.4)(optionator@0.9.4)(rollup@4.62.4)(srvx@0.11.22)(terser@5.49.2)(typescript@5.9.2)(vite@6.4.3(@types/node@26.1.2)(jiti@2.7.0)(terser@5.49.2)(yaml@2.9.0))(vue-tsc@2.2.10(typescript@5.9.2))(webpack@5.109.2(esbuild@0.28.1)(postcss@8.5.26))(yaml@2.9.0)
-      pinia:
-        specifier: 3.0.2
-        version: 3.0.2(typescript@5.9.2)(vue@3.5.41(typescript@5.9.2))
       prettier:
         specifier: ^3.6.2
         version: 3.9.6
@@ -2858,6 +2846,9 @@ packages:
 
   '@types/node@26.1.2':
     resolution: {integrity: sha512-Vu4a5UFA9rIIFJ7rB/Vaafh9lrCQszopTCx6KjFboXTGQbPNasehVR5TEiithSDGyd1DEiUByggTZsg8jukeIg==}
+
+  '@types/node@26.6.12':
+    resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
 
   '@types/node@26.6.6':
     resolution: {integrity: sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==}
@@ -11574,6 +11565,10 @@ snapshots:
     dependencies:
       undici-types: 8.3.0
 
+  '@types/node@26.6.12':
+    dependencies:
+      undici-types: 8.9.0
+
   '@types/node@26.6.6':
     dependencies:
       undici-types: 8.9.0
@@ -14473,7 +14468,7 @@ snapshots:
 
   jest-worker@27.5.1:
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 26.6.12
       merge-stream: 2.0.0
       supports-color: 8.1.1
 
